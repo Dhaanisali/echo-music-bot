@@ -52,7 +52,7 @@ Only share the invite link with people you trust. To be sure nobody else can add
 |---|---|
 | **Links** | YouTube songs, playlists, channels, mixes and live radio · SoundCloud · Spotify, Apple Music and Deezer (played from YouTube) |
 | **Search** | By name. With a key from YouTube, else from SoundCloud, which has more covers and remixes. Results are remembered for 30 days, so repeats do not count |
-| **When YouTube refuses** | YouTube sometimes asks Cloudflare to prove it is not a bot. Echo does not dodge that: it plays the same song from SoundCloud if it is there, else it skips it |
+| **When YouTube refuses** | YouTube sometimes asks Cloudflare to prove it is not a bot. Echo does not dodge that: it plays the same song from SoundCloud if it is there, else it moves on. After two refusals in a row it waits and keeps the queue, instead of skipping it |
 | **Files** | Audio up to 50 MB with `/playfile` |
 | **Not working** | Bandcamp links. Bandcamp only answers real browsers |
 

@@ -63,12 +63,17 @@ async function act(a, args) {
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws?s=${session}`);
   const mine = ws;
-  const beat = setInterval(() => { if (mine.readyState === 1) mine.send('ping'); }, 30_000);
-  let best = Infinity;
+  let best = Infinity, heard = Date.now();
+  const beat = setInterval(() => {
+    if (mine.readyState !== 1) return;
+    if (Date.now() - heard > 100_000) return mine.close(); // the line is dead without saying so: connect again
+    mine.send('ping');
+  }, 30_000);
   const clock = () => send({ t: 'clock', sent: Date.now() });
   const clocks = setInterval(clock, 5 * 60_000);
   mine.onopen = () => { retry = 0; clock(); setTimeout(clock, 300); setTimeout(clock, 900); sound.unlock(); };
   mine.onmessage = ({ data }) => {
+    heard = Date.now();
     if (data === 'pong') return;
     const m = JSON.parse(data);
     if (m.t === 'hello') { me = m.you; $('manage').hidden = !me.manage; }
@@ -91,7 +96,7 @@ function about() {
   const c = state?.current;
   const extra = [];
   if (c) {
-    if (sound.silent === c.k) extra.push('No sound for you yet, trying again…'); else if ($('extra').dataset.waiting) extra.push('Buffering…'); else if (state.loading) extra.push('Finding this song…');
+    if (state.held) extra.push('On hold. Press play to try again'); else if (sound.silent === c.k) extra.push('No sound for you yet, trying again…'); else if ($('extra').dataset.waiting) extra.push('Buffering…'); else if (state.loading) extra.push('Finding this song…');
     else extra.push(c.requestedBy === 'autoplay' ? 'Picked by autoplay' : `Requested by ${c.requestedBy}`);
     extra.push(...describeEffects(state.effects));
     if (state.vote) extra.push(`Skip vote ${state.vote.counted} of ${state.vote.needed}`);

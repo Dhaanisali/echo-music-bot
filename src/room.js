@@ -8,12 +8,13 @@ import { clean, tempoOf, describeEffects, NO_FX } from './effects.js';
 import { refusal, skipRule, voteCount, canManage, isDJ } from './rules.js';
 import { savable, pack, cleanTrack, songName, keyOf, findLyrics, pickSimilar, PERIODS } from './library.js';
 import { seal } from './sign.js';
+import { source, audio, isRefused } from './stream.js';
 import { Discord } from './discord.js';
 import * as cards from './cards.js';
 
 const LEAD_MS = 1_200;          // players get this long to load a song before it starts
 const IDLE_MS = 3 * 60_000;
-const HISTORY_MAX = 50, QUEUE_MAX = 1000, MAX_FAILS = 5, KEPT_MAX = 300;
+const HISTORY_MAX = 50, QUEUE_MAX = 1000, MAX_FAILS = 5, MAX_REFUSED = 2, KEPT_MAX = 300;
 const AUDIO_TTL = 24 * 3600_000;
 const SESSION_GAP = 30 * 60_000, KEEP_PLAYS = 366 * 24 * 3600_000, KEEP_FOUND = 30 * 24 * 3600_000;
 export const DEFAULTS = { alwaysOn: false, autoplay: false, voiceStatus: true, defaultVolume: 100, djRoleIds: [] };
@@ -22,10 +23,13 @@ const NOTHING = 'Nothing is playing right now.';
 const uid = () => crypto.randomUUID().slice(0, 8);
 
 // Pure: what happens to a song when it leaves the player. reason: ended | skipped | previous | interrupted | failed | stopped
-export function afterTrack({ fails, loop }, reason) {
+// played: it was really heard, so failures before it are not "in a row" with later ones. refused: YouTube said no, which is seldom about the song.
+// hold: stop trying songs, and wait on this one with the queue kept.
+export function afterTrack({ fails, loop }, reason, { played = false, refused = false } = {}) {
+  const before = played || reason === 'ended' ? 0 : fails;
   const finished = reason === 'ended' || reason === 'skipped';
   const again = reason === 'ended' && loop === 'current';
-  return { fails: reason === 'failed' ? fails + 1 : reason === 'ended' ? 0 : fails, history: finished && !again, front: again, tail: finished && loop === 'all', stop: reason === 'failed' && fails + 1 >= MAX_FAILS };
+  return { fails: reason === 'failed' ? before + 1 : before, history: finished && !again, front: again, tail: finished && loop === 'all', hold: reason === 'failed' && before + 1 >= (refused ? MAX_REFUSED : MAX_FAILS) };
 }
 // Pure: song seconds at a moment. Before the start time it waits at the start position.
 export const positionAt = (s, now) => (s.paused || !s.current ? s.pos : s.pos + (Math.max(0, now - s.at) / 1000) * tempoOf(s.effects));
@@ -58,6 +62,9 @@ export class Room extends DurableObject {
   isListening(userId) { return this.#listeners().has(userId); }
 
   async fetch(req) {
+    const url = new URL(req.url), [, , name, token] = url.pathname.split('/');
+    if (name === 'source') return source(this.env, token, url);
+    if (name === 'audio') return audio(req, this.env, token, url);
     if (req.headers.get('upgrade') !== 'websocket') return new Response('Expected a websocket', { status: 426 });
     const who = JSON.parse(decodeURIComponent(req.headers.get('x-who')));
     const [client, server] = Object.values(new WebSocketPair());
@@ -113,14 +120,14 @@ export class Room extends DurableObject {
   #send(ws, m) { try { ws.send(JSON.stringify(m)); } catch { /* already closing */ } }
   async #view(withQueue) {
     const s = this.s;
-    const player = async (t) => t && { ...t, stream: t.src === 'find' ? null : `${await seal(this.env, 'audio', { src: t.src, id: t.id }, AUDIO_TTL)}` };
+    const player = async (t) => t && { ...t, stream: t.src === 'find' ? null : `${await seal(this.env, 'audio', { src: t.src, id: t.id, ...(t.src === 'yt' && { r: this.ctx.id.toString() }) }, AUDIO_TTL)}` };
     const row = ({ k, title, artist, duration, requestedBy, requesterId, artwork, auto, page, live }) => ({ k, title, artist, duration, requestedBy, requesterId, artwork, auto, page, live });
     if (Date.now() - (this.sealedAt ?? 0) > AUDIO_TTL / 2) { this.streamFor = this.nextFor = null; this.sealedAt = Date.now(); }
     if (this.streamFor !== s.current?.k + s.current?.id) { this.stream = await player(s.current); this.streamFor = s.current?.k + s.current?.id; }
     const next = s.queue[0];
     if (this.nextFor !== next?.k + next?.id) { this.nextStream = (await player(next))?.stream ?? null; this.nextFor = next?.k + next?.id; }
     return {
-      t: 'state', now: Date.now(), current: s.current && { ...s.current, stream: this.stream?.stream ?? null }, pos: s.pos, at: s.at, paused: s.paused, loading: s.loading,
+      t: 'state', now: Date.now(), current: s.current && { ...s.current, stream: s.pausedBy === 'trouble' ? null : this.stream?.stream ?? null }, held: s.pausedBy === 'trouble', pos: s.pos, at: s.at, paused: s.paused, loading: s.loading,
       effects: clean(s.effects), tempo: tempoOf(s.effects), loop: s.loop, total: s.queue.length, canGoBack: s.history.length > 0,
       next: next ? { k: next.k, stream: this.nextStream } : null,
       vote: s.vote && voteCount(s.vote.voters, this.#listeners()), people: [...this.#people().values()].map(({ id, name, avatar }) => ({ id, name, avatar })), settings: this.settings,
@@ -262,36 +269,39 @@ export class Room extends DurableObject {
     })();
     return fill.done;
   }
+  #played() { return this.s.heard === this.s.current?.k && positionAt(this.s, Date.now()) > 5; }
   // The current song is over, for whatever reason.
-  async #over(reason) {
+  async #over(reason, refused = false) {
     const s = this.s;
     const track = s.current;
     if (!track) return this.#next();
-    const then = afterTrack(s, reason);
+    const then = afterTrack(s, reason, { played: this.#played(), refused });
     s.fails = then.fails;
     const kept = then.tail ? { ...track, k: uid() } : track; // history and queue share the key, so Previous can take the queued copy back
     if (then.history) { s.history.push(kept); if (s.history.length > HISTORY_MAX) s.history.shift(); }
     if (then.front) s.queue.unshift(track);
     if (then.tail) s.queue.push(kept);
-    if (then.stop) {
-      s.queue = []; s.fails = 0;
-      this.fill = { k: track.k }; // autoplay must not start the same trouble again
-      this.#say(cards.error(`Stopped: ${MAX_FAILS} songs in a row could not be played.`, this.discord.icons));
-      this.#tell(`Stopped: ${MAX_FAILS} songs in a row could not be played.`);
-    }
     return this.#next();
   }
-  async #failed(why) {
-    const title = this.s.current?.title ?? 'that song';
-    this.s.lastFault = `${title}: ${why}`;
-    const text = `Could not play ${title}: ${why.replace(/\.$/, '')}. Moving on.`;
+  async #failed(why, refused = false) {
+    const s = this.s;
+    const title = s.current?.title ?? 'that song';
+    s.lastFault = `${title}: ${why}`;
+    const { hold } = afterTrack(s, 'failed', { played: this.#played(), refused });
+    const text = !hold ? `Could not play ${title}: ${why.replace(/\.$/, '')}. Moving on.`
+      : refused ? 'YouTube is refusing songs right now, so the music is on hold. The queue is kept. Press play in a few minutes to try again.'
+        : `${MAX_FAILS} songs in a row could not be played, so the music is on hold. The queue is kept. Press play to try again, or skip.`;
     this.#say(cards.error(text, this.discord.icons));
     this.#tell(text);
-    return this.#over('failed');
+    if (!hold) return this.#over('failed', refused);
+    this.turn++; this.faults.clear();
+    Object.assign(s, { fails: 0, vote: null, loading: false, pos: 0, paused: true, pausedBy: 'trouble' });
+    await this.#changed({ card: true });
   }
   // One broken player must not skip the song for everyone: more than half of the listeners have to report it.
   async #fault(who, { k, message }) {
-    if (!this.s.current || k !== this.s.current.k || this.moving === k) return;
+    if (!this.s.current || k !== this.s.current.k || this.moving === k || this.s.pausedBy === 'trouble') return;
+    if (this.s.current.src === 'yt' && isRefused(this.s.current.id)) return this.#elsewhere('YouTube refused it'); // seen here too, so it is true for everyone
     if (!this.faults.has(k)) this.faults.set(k, new Set());
     this.faults.get(k).add(who.id);
     const v = voteCount(this.faults.get(k), this.#listeners());
@@ -325,10 +335,11 @@ export class Room extends DurableObject {
     const { title } = songName(t);
     const hit = await this.#twin(t);
     if (turn !== this.turn || this.s.current !== t) return;
-    if (!hit) return this.#failed('YouTube refused it, and SoundCloud does not have it');
+    if (!hit) return this.#failed('YouTube refused it, and SoundCloud does not have it', true);
     this.s.lastFault = `${t.title}: ${why}. Playing it from SoundCloud`;
+    const from = this.#played() ? Math.min(positionAt(this.s, Date.now()), (hit.duration ?? Infinity) - 5) : 0; // it goes on where it broke off
     Object.assign(t, { k: uid(), src: 'sc', id: hit.id, duration: hit.duration, measured: false });
-    this.s.pos = 0; this.s.at = Date.now() + LEAD_MS;
+    this.s.pos = from; this.s.at = Date.now() + LEAD_MS;
     this.#tell(`YouTube refused ${title} here, so this is the SoundCloud version.`);
     await this.#changed({ card: true });
   }
@@ -336,6 +347,7 @@ export class Room extends DurableObject {
   async #learned({ k, duration, accent, live }) {
     const t = this.s.current;
     if (!t || t.k !== k) return;
+    this.s.heard = k;
     let news = false;
     if (live === true && t.src === 'yt' && t.duration == null && !t.live) { t.live = true; news = true; }
     if (Number.isFinite(duration) && duration > 0 && duration < 86_400 * 2 && !t.live && !t.measured && (t.duration == null || Math.abs(t.duration - duration) < 5)) { t.duration = duration; t.measured = true; news = true; }
@@ -384,6 +396,12 @@ export class Room extends DurableObject {
         if ((why = control())) return no(why);
         const paused = action === 'toggle' ? !s.paused : action === 'pause';
         if (paused === s.paused) return no(paused ? 'Already paused.' : 'Already playing.');
+        if (s.pausedBy === 'trouble') { // a fresh start for the song it waited on
+          s.queue.unshift({ ...s.current, k: uid() });
+          s.current = null;
+          await this.#next();
+          return { ok: 'Trying again', icon: 'play' };
+        }
         this.#setPaused(paused);
         await this.#changed({ card: true });
         return { ok: paused ? 'Paused' : 'Resumed', icon: paused ? 'pause' : 'play' };

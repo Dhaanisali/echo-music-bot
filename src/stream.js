@@ -7,11 +7,11 @@ const CHUNK = 2 * 1024 * 1024; // one request sends at most this much; the playe
 const KEEP_MS = 20 * 60_000;
 const HLS_HOSTS = ['googlevideo.com', 'soundcloud.cloud', 'sndcdn.com'];
 const ART_HOSTS = ['ytimg.com', 'ggpht.com', 'scdn.co', 'spotifycdn.com', 'mzstatic.com', 'dzcdn.net', 'sndcdn.com', 'bcbits.com'];
-const REST_MS = 10 * 60_000;
 const REFUSED_MS = 2 * 60_000;
-let refusedAt = 0; // when YouTube last refused: it is left alone for a while
-const refused = new Map(); // songs whose audio YouTube just refused, so that the player can be told why
-const found = new Map(); // address of recently used audio, while this Worker stays loaded
+const refused = new Map(); // songs YouTube just refused. It says no to one song while it plays others, so only that song is left alone
+export const isRefused = (id) => Date.now() - (refused.get(id) ?? 0) < REFUSED_MS;
+const refuse = (id) => { if (refused.size > 200) refused.clear(); refused.set(id, Date.now()); };
+const found = new Map(); // address of recently used audio, or the lookup for it, while this Worker stays loaded
 
 const fail = (status, message) => Response.json({ error: message }, { status, headers: { 'cache-control': 'no-store' } });
 
@@ -19,12 +19,15 @@ async function locate(track, opus, fresh = false) {
   const key = `${track.src}:${track.id}:${opus}`;
   const hit = found.get(key);
   if (hit && !fresh && Date.now() - hit.at < KEEP_MS) return hit.audio;
-  if (track.src === 'yt' && Date.now() - refusedAt < REST_MS) throw new Error('YouTube answered 403');
-  let audio;
-  try { audio = await audioOf(track, { opus }); } catch (e) { if (track.src === 'yt' && isRefusal(e.message)) refusedAt = Date.now(); throw e; }
+  if (track.src === 'yt' && isRefused(track.id)) throw new Error('YouTube answered 403');
+  const audio = audioOf(track, { opus }); // kept before it is done, so people who ask at the same moment share one lookup
   if (found.size > 200) found.delete(found.keys().next().value);
   found.set(key, { audio, at: Date.now() });
-  return audio;
+  try { return await audio; } catch (e) {
+    if (found.get(key)?.audio === audio) found.delete(key);
+    if (track.src === 'yt' && isRefusal(e.message)) refuse(track.id);
+    throw e;
+  }
 }
 
 // GET /api/source/<token>: how to play a song. The player asks this first, so a song that cannot play says why.
@@ -33,7 +36,6 @@ export async function source(env, token, url) {
   if (!t) return fail(403, 'This link has expired');
   const f = url.searchParams.get('f') === 'aac' ? 'aac' : 'opus';
   try {
-    if (Date.now() - (refused.get(t.id) ?? 0) < REFUSED_MS) throw new Error('YouTube answered 403');
     const a = await locate(t, f === 'opus');
     return Response.json({ kind: a.hls ? 'hls' : 'file', live: t.src === 'yt' && Boolean(a.hls), url: `/api/${a.hls ? 'hls' : 'audio'}/${token}?f=${f}` }, { headers: { 'cache-control': 'no-store' } });
   } catch (e) {
@@ -66,7 +68,7 @@ export async function audio(req, env, token, url) {
   }
   if (res.status === 416) return new Response(null, { status: 416 });
   if (!res.ok) {
-    if (t.src === 'yt' && [403, 429].includes(res.status)) { if (refused.size > 200) refused.clear(); refused.set(t.id, Date.now()); }
+    if (t.src === 'yt' && [403, 429].includes(res.status)) refuse(t.id);
     return fail(502, `The song's site answered ${res.status}`);
   }
   const type = a.type ?? res.headers.get('content-type') ?? '';

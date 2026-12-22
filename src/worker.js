@@ -8,6 +8,13 @@ export { Library } from './library-store.js';
 
 const SESSION_MS = 12 * 3600_000;
 const LOCAL = ['localhost', '127.0.0.1'];
+// A YouTube song goes through its room, so that everyone there shares one lookup: all hear it, or nobody does.
+async function viaRoom(env, req, token) {
+  const room = (await open(env, 'audio', token))?.r;
+  if (!room) return null;
+  const res = await env.ROOM.get(env.ROOM.idFromString(room)).fetch(req);
+  return new Response(res.ok ? await res.arrayBuffer() : res.body, res); // read at once: the room can sleep while a player takes its time
+}
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 
 async function session(env, who, room, extra = {}) { return json({ ...extra, session: await seal(env, 'session', { who, room }, SESSION_MS) }); }
@@ -45,8 +52,8 @@ export default {
           headers.set('x-who', encodeURIComponent(JSON.stringify(s.who)));
           return env.ROOM.get(env.ROOM.idFromName(s.room)).fetch(new Request('https://room/', { headers }));
         }
-        case 'source': return await stream.source(env, token, url);
-        case 'audio': return await stream.audio(req, env, token, url);
+        case 'source': return await viaRoom(env, req, token) ?? await stream.source(env, token, url);
+        case 'audio': return await viaRoom(env, req, token) ?? await stream.audio(req, env, token, url);
         case 'hls': return await stream.hls(env, token, url);
         case 'part': return await stream.part(env, token);
         case 'art': return await stream.art(url);

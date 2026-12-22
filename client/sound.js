@@ -2,7 +2,7 @@
 import { clean, gainDb, tempoOf, pitchOf } from '../src/effects.js';
 
 const OPUS = new Audio().canPlayType('audio/webm; codecs="opus"') !== '';
-const SEEK_AT = 0.6, NUDGE_AT = 0.08, SEEK_EVERY = 4_000, TRY_AGAIN = 15_000;
+const SEEK_AT = 0.6, NUDGE_AT = 0.08, SEEK_EVERY = 4_000, TRY_AGAIN = 15_000, TOO_LONG = 25_000;
 
 export class Sound {
   constructor({ onBlocked, onFault, onMeta, onWaiting }) {
@@ -49,7 +49,7 @@ export class Sound {
     if (this.ctx.state !== 'running') await Promise.race([this.ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 400))]);
     const ok = this.ctx.state === 'running';
     this.onBlocked(!ok);
-    if (ok) this.follow();
+    if (ok) { this.ran = true; this.follow(); }
     return ok;
   }
   setMine(v) { this.mine = v; if (this.own) this.own.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02); }
@@ -109,14 +109,14 @@ export class Sound {
     const deck = { audio, loaded: false, swapped: this.swap?.k === k };
     this.decks.set(k, deck);
     const broken = (message, final = false) => {
-      if (deck.gone) return;
-      if (final && this.state?.current?.k !== k) { deck.refused = message; return; } // the next song: told when it is its turn
+      if (deck.gone || deck.failed) return;
+      if (this.state?.current?.k !== k) { deck.failed = true; return; } // the next song: it gets a fresh try when it is its turn, not one every second
       this.#drop(k);
       if (tries < 2 && !final) return setTimeout(() => { if ([this.state?.current?.k, this.state?.next?.k].includes(k)) this.#load({ k, stream }, tries + 1); }, 800 * (tries + 1));
       if (this.state?.current?.k === k) this.#fail(k, message);
     };
     try {
-      const res = await fetch(`/api/source/${stream}?f=${OPUS ? 'opus' : 'aac'}`);
+      const res = await fetch(`/api/source/${stream}?f=${OPUS ? 'opus' : 'aac'}`, { signal: AbortSignal.timeout(TOO_LONG) });
       const where = await res.json();
       if (!res.ok) return broken(where.error, where.refused);
       deck.live = where.live;
@@ -139,7 +139,6 @@ export class Sound {
   }
   #meta(k) {
     const d = this.decks.get(k);
-    if (d?.refused && this.state?.current?.k === k) { this.#drop(k); return this.#fail(k, d.refused); }
     if (d?.swapped) return; // its length is not the song's
     if (d?.live && !this.state?.current?.live && this.state?.current?.k === k && !d.told) { d.told = true; return this.onMeta(k, null, true); }
     if (d?.duration && this.state?.current?.k === k && !d.told) { d.told = true; this.onMeta(k, d.duration); }
@@ -150,6 +149,7 @@ export class Sound {
     if (this.swap && this.swap.k !== state.current?.k) this.swap = null;
     const keep = [state.current?.k, state.next?.k];
     for (const k of [...this.decks.keys()]) if (!keep.includes(k)) this.#drop(k);
+    if (this.decks.get(state.current?.k)?.failed) this.#drop(state.current.k);
     if (state.current?.stream && !state.loading) this.#load(state.current);
     this.#effects();
     if (state.current) this.#meta(state.current.k);
@@ -165,6 +165,7 @@ export class Sound {
     const { audio } = d;
     audio.preservesPitch = this.keepPitch === true;
     if (s.paused || this.ctx.state !== 'running') {
+      if (!s.paused && this.ran) this.unlock(); // the device took the sound away, for a call or in the background: get it back, or ask for a click
       if (!audio.paused) audio.pause();
       if (!s.current.live && Math.abs(audio.currentTime - s.pos) > 0.3 && s.paused) audio.currentTime = s.pos;
       return;
