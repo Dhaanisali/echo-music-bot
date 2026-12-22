@@ -6,6 +6,12 @@ A private music app for your Discord server. It runs entirely on a free Cloudfla
 
 It replaces the first Echo, which ran on your own PC, and keeps its commands, queue, votes, playlists and effects.
 
+![The Echo player: artwork, song controls and the queue](docs/player.png)
+
+| Sound and effects | Midnight theme and playlists |
+|---|---|
+| ![Sound window with sliders for volume, bass, treble, vocals, speed and pitch, and effect switches](docs/sound.png) | ![The player in the dark Midnight theme with a list of saved playlists](docs/midnight.png) |
+
 ## How it is different from the first Echo
 
 The first Echo sat in the voice channel and played into it. A Worker cannot do that: Cloudflare has no UDP, which Discord voice needs. So Echo is now a **Discord Activity**, a player that opens inside the voice channel.
@@ -83,4 +89,4 @@ Yes, for a group of friends. The free plan gives 100,000 requests a day, and a s
 
 ## Thanks
 
-The code is [MIT](LICENSE). The Echo name, cat and lettering are [all rights reserved](BRANDING.md). Icons by [Dooicons](icons/LICENSE) (MIT). Fonts: Gochi Hand and Nunito (OFL, licences in `public/fonts` after a build). Lyrics from [LRCLIB](https://lrclib.net).
+The code is [MIT](LICENSE). The Echo name, cat and lettering are [all rights reserved](BRANDING.md). Icons by [Dooicons](icons/LICENSE) (MIT). Fonts: Gochi Hand and Nunito (OFL, licences in `public/fonts` after a build). Lyrics from [LRCLIB](https://lrclib.net). The screenshots show open films by the [Blender Foundation and Blender Studio](https://studio.blender.org/films/) (CC BY).
