@@ -6,11 +6,13 @@ A private music app for your Discord server. It runs entirely on a free Cloudfla
 
 It replaces the first Echo, which ran on your own PC, and keeps its commands, queue, votes, playlists and effects.
 
-![The Echo player: artwork, song controls and the queue](docs/player.png)
+![The Echo player: the song picture wears cat ears and headphones, and the headphone cable is the progress bar](docs/player.png)
 
-| Sound and effects | Midnight theme and playlists |
-|---|---|
-| ![Sound window with sliders for volume, bass, treble, vocals, speed and pitch, and effect switches](docs/sound.png) | ![The player in the dark Midnight theme with a list of saved playlists](docs/midnight.png) |
+The song's picture is Echo. The ears and headphones move with the bass, and the headphone cable is the progress bar. Pause, and Echo falls asleep.
+
+| Paused | Midnight theme and playlists | Sound and effects |
+|---|---|---|
+| ![Paused: Echo's sleeping face covers the picture](docs/asleep.png) | ![The player in the dark Midnight theme with a list of saved playlists](docs/midnight.png) | ![Sound window with sliders for volume, bass, treble, vocals, speed and pitch, and effect switches](docs/sound.png) |
 
 ## How it is different from the first Echo
 

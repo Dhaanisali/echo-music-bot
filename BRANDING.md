@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 Dhaanisali. All rights reserved.
 
-The MIT licence in `LICENSE` covers the code. It does **not** cover the Echo brand: the Echo name used as a bot or product name, the cat, the logos, the avatar and the banner (everything in `logo/`, and `echo-*.svg` and `icon.svg` in `public/`).
+The MIT licence in `LICENSE` covers the code. It does **not** cover the Echo brand: the Echo name used as a bot or product name, the cat, the logos, the avatar and the banner (everything in `logo/`, and `echo-*.svg`, `icon.svg` and the cat drawn around the song's picture in `public/`).
 
 **You may, without asking:**
 - use the brand on a copy of Echo that you host yourself, as long as you have not changed the code (your own settings are fine)

@@ -17,15 +17,17 @@ const waiting = new Map(); // message number -> resolve
 let number = 0;
 
 // ---- messages
-function say(text) {
+const speak = (text) => { if (document.ariaNotify) document.ariaNotify(text); else $('live').textContent = text; }; // for screen readers
+// One at a time: a newer message replaces the older. action: a button beside it, { label, go }.
+function say(text, action = null) {
   const box = $('toasts');
   if (!box.matches(':popover-open')) box.showPopover();
-  while (box.children.length > 2) box.firstChild.remove();
   const close = () => { t.remove(); if (!box.children.length && box.matches(':popover-open')) box.hidePopover(); };
-  const t = el('div', { className: 'toast' }, el('span', { textContent: text }), el('button', { type: 'button', textContent: 'Close', onclick: close }));
-  box.append(t);
-  if (document.ariaNotify) document.ariaNotify(text); else $('live').textContent = text;
-  const later = () => setTimeout(() => (t.contains(document.activeElement) ? later() : close()), 5_000);
+  const x = small('Close', 'remove', close);
+  const t = el('div', { className: 'toast' }, el('span', { textContent: text }), ...(action ? [el('button', { type: 'button', textContent: action.label, onclick: () => { close(); action.go(); } })] : []), x);
+  box.replaceChildren(t);
+  speak(text);
+  const later = () => setTimeout(() => (t.matches(':hover, :focus-within') ? later() : t.isConnected && close()), action ? 12_000 : 5_000);
   later();
 }
 const status = () => (document.querySelector('dialog[open] .status'));
@@ -52,9 +54,10 @@ function ask(a, args = {}) {
   const n = ++number;
   return new Promise((resolve) => { waiting.set(n, resolve); send({ t: 'do', a, args, n }); setTimeout(() => { if (waiting.delete(n)) resolve({ error: 'No answer. Please try again.' }); }, 40_000); });
 }
+const SEEN = new Set(['toggle', 'seek', 'loop', 'like', 'replay', 'previous', 'stop', 'skip']); // the player itself shows these
 async function act(a, args) {
   const res = await ask(a, args);
-  if (res.error) tell(res.error); else if (res.ok) tell(res.detail ? `${res.ok}: ${res.detail}` : res.ok);
+  if (res.error) tell(res.error); else if (SEEN.has(a) && !res.vote) speak(res.ok); else if (res.ok) tell(res.detail ? `${res.ok}: ${res.detail}` : res.ok);
   return res;
 }
 function connect() {
@@ -106,7 +109,8 @@ function show(s) {
   $('artist').textContent = c ? c.artist ?? '' : 'Add a song to start listening together.';
   about();
   for (const b of document.querySelectorAll('.stage [data-do]')) b.disabled = !c;
-  document.querySelector('[data-do=previous]').disabled = !s.canGoBack;
+  document.querySelector('.transport [data-do=previous]').disabled = !s.canGoBack;
+  $('again').disabled = false; $('again').hidden = Boolean(c) || !s.canGoBack;
   document.querySelector('[data-do=shuffle]').disabled = s.total < 2;
   $('seek').disabled = !c || c.live || !c.duration;
   $('seek').max = Math.floor(c?.duration ?? 100);
@@ -120,20 +124,24 @@ function show(s) {
   drawQueue();
   drawSound(s.effects);
   for (const b of document.querySelectorAll('[data-set]')) b.checked = s.settings[b.dataset.set];
-  if (shownKey !== c?.k) { shownKey = c?.k; $('extra').dataset.waiting = ''; liked(); about(); if (view === 'lyrics') loadLyrics(); }
+  if (shownKey !== c?.k) { if (shownKey && c && !s.paused) blink(); shownKey = c?.k; $('extra').dataset.waiting = ''; liked(); about(); if (view === 'lyrics') loadLyrics(); }
   sound.set(s);
 }
-const barred = (u) => (/ytimg\.com\/.*\/(hq|sd|0)/.test(u ?? '') ? 'bars' : '');
+const barred = (u) => (/ytimg\.com\/.*\/(hqdefault|sddefault|0)\./.test(u ?? '') ? 'bars' : '');
+const sharp = (u) => u?.replace(/(ytimg\.com\/.*\/)hqdefault\./, '$1hq720.'); // the same picture, larger and without bars; some old videos lack it
 function drawArt(c) {
-  const src = picture(c?.artwork);
+  const src = picture(sharp(c?.artwork));
   if (src === shownArt) return;
   shownArt = src;
   const img = $('art');
   img.hidden = !src; $('no-art').hidden = Boolean(src);
   if (!src) return img.removeAttribute('src');
   img.onload = () => { const accent = accentOf(img); if (accent != null && state.current?.accent == null) send({ t: 'meta', k: state.current?.k, accent }); };
-  img.onerror = () => { img.hidden = true; $('no-art').hidden = false; };
-  img.className = barred(c.artwork);
+  img.onerror = () => {
+    const plain = picture(c.artwork);
+    if (img.getAttribute('src') !== plain) { img.className = barred(c.artwork); img.src = plain; } else { img.hidden = true; $('no-art').hidden = false; }
+  };
+  img.className = barred(sharp(c.artwork));
   img.src = src;
 }
 const initial = (name) => el('span', { ariaLabel: name, textContent: name.slice(0, 1).toUpperCase() });
@@ -151,7 +159,7 @@ async function liked() {
 }
 const thumb = (t) => (t.artwork ? el('img', { src: picture(t.artwork), alt: '', loading: 'lazy', className: barred(t.artwork) }) : el('span', { className: 'blank' }, icon('note')));
 const icon = (name) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS(s.namespaceURI, 'use'); u.setAttribute('href', `#i-${name}`); s.append(u); return s; };
-const small = (label, name, onclick) => el('button', { type: 'button', className: 'icon', ariaLabel: label, title: { play: 'Play', up: 'Move to the top', remove: 'Remove', add: 'Add' }[name], onclick }, icon(name));
+const small = (label, name, onclick) => el('button', { type: 'button', className: 'icon', ariaLabel: label, title: { play: 'Play', up: 'Move to the top', remove: label === 'Close' ? 'Close' : 'Remove', use: 'Use this one' }[name], onclick }, icon(name));
 let drawn = null;
 function drawQueue() {
   $('count').textContent = state.total || '';
@@ -207,17 +215,20 @@ async function loadLists() {
   $('lists').replaceChildren(...res.lists.map((p) => el('li', { className: 'row' }, el('span', { className: 'blank' }, icon('note')), el('div', {}, el('p', { textContent: p.name }), el('p', { textContent: `${p.n} song${p.n === 1 ? '' : 's'}` })), el('div', { className: 'acts' }, small(`Play ${p.name}`, 'play', () => act('add', { playlist: p.id }).then((r) => r.ok && open('queue')))))));
 }
 async function add(args) {
-  const res = await act('add', args);
-  if (!res.wrong) return res;
-  $('toasts').lastElementChild?.insertBefore(el('button', { type: 'button', textContent: 'Wrong song?', onclick: () => versions([res.first.artist, res.first.title].filter(Boolean).join(' ')) }), $('toasts').lastElementChild.lastElementChild);
+  const res = await ask('add', args);
+  if (res.error) tell(res.error); else say(res.detail ? `${res.ok}: ${res.detail}` : res.ok, res.wrong ? { label: 'Wrong song?', go: () => versions(res.wrong) } : null);
   return res;
 }
-async function versions(query) {
-  open('search');
-  $('results').replaceChildren(el('li', { className: 'empty', textContent: 'Searching…' }));
-  const res = await ask('search', { query });
-  if (res.error || !res.tracks?.length) return $('results').replaceChildren(el('li', { className: 'empty', textContent: res.error ?? 'No results found.' }));
-  $('results').replaceChildren(...res.tracks.map((t) => el('li', { className: 'row' }, thumb(t), el('div', {}, el('p', { textContent: t.title, title: t.title }), el('p', { textContent: [t.artist, long(t)].filter(Boolean).join(' · ') })), el('div', { className: 'acts' }, small(`Add ${t.title}`, 'add', () => act('add', { tracks: [t] }))))));
+let looking = null;
+async function versions(id) {
+  looking = id;
+  const note = (textContent) => $('results').replaceChildren(el('li', { className: 'empty', textContent }));
+  open('search'); note('Searching…');
+  const res = await ask('versions', { id });
+  if (looking !== id) return;
+  if (res.error || !res.tracks?.length) return note(res.error ?? 'No results found.');
+  const use = async (n) => { const done = await act('add', { pick: { id: res.id, n } }); if (!done.error && looking === id) open('queue'); };
+  $('results').replaceChildren(...res.tracks.map((t, n) => el('li', { className: 'row' }, thumb(t), el('div', {}, el('p', { textContent: t.title, title: t.title }), el('p', { textContent: [t.artist, long(t)].filter(Boolean).join(' · ') })), el('div', { className: 'acts' }, small(`Use ${t.title}`, 'use', () => use(n))))));
 }
 
 // ---- sound settings
@@ -242,7 +253,7 @@ document.addEventListener('click', (ev) => {
   const b = ev.target.closest('button, a');
   if (!b) return;
   if (b.matches('h1 a') && sdk) { ev.preventDefault(); sdk.commands.openExternalLink({ url: b.href }).catch(() => {}); }
-  else if (b.dataset.do === 'like') act('like').then((res) => { if (res.ok) b.setAttribute('aria-pressed', String(res.liked)); });
+  else if (b.dataset.do === 'like') act('like').then((res) => { if (res.ok) { b.setAttribute('aria-pressed', String(res.liked)); if (res.liked) hearts(b); } });
   else if (b.dataset.do) act(b.dataset.do);
   else if (b.closest('nav')) open(b.dataset.view);
 });
@@ -274,10 +285,55 @@ try { $('mine').value = localStorage.getItem('volume') ?? 80; } catch { /* not a
 $('mine').oninput = loud; loud();
 $('sound').addEventListener('close', () => { for (const r of $('sliders').querySelectorAll('input')) r.busy = false; });
 
-let tick = 0;
-(function draw() {
+// ---- the cat: ears and headphones move with the bass, the cable carries the sound up to the star
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const cat = $('cat'), cable = $('seek').parentElement;
+const play = (node, name) => { node.classList.remove(name); void node.getBoundingClientRect(); node.classList.add(name); };
+const blink = () => play(cat, 'blink');
+cat.addEventListener('animationend', (ev) => { if (ev.animationName === 'blink') cat.classList.remove('blink'); if (ev.animationName === 'twitch') cat.classList.remove('pet'); });
+function hearts(from) {
+  if (calm.matches) return;
+  const b = from.getBoundingClientRect();
+  for (let i = 0; i < 6; i++) {
+    const h = el('i', { className: 'heart', ariaHidden: 'true' }, icon('heart'));
+    h.style.cssText = `left:${b.left + b.width / 2}px;top:${b.top + b.height / 3}px;--x:${(i - 2.5) * 16 + Math.random() * 10}px;--y:${-50 - Math.random() * 50}px;animation-delay:${i * 40}ms`;
+    h.onanimationend = () => h.remove();
+    document.body.append(h);
+  }
+}
+for (const ear of cat.querySelectorAll('.ear')) {
+  ear.onpointerenter = () => play(cat, 'pet');
+  ear.onclick = () => { play(cat, 'pet'); hearts(ear); };
+}
+cat.querySelector('.art').onclick = () => { if (state?.current) act('toggle'); }; // a larger target for the Play button
+addEventListener('pointermove', (ev) => { if (!calm.matches) cat.style.setProperty('--look', ((ev.clientX / innerWidth) * 2 - 1).toFixed(2)); }, { passive: true });
+let beat = 0, swing = 0, average = 0;
+function drawCat(now) {
+  const playing = state?.current && !state.paused && !calm.matches;
+  const level = playing ? sound.level() : 0;
+  average += (level - average) * 0.02;
+  const hit = Math.min(1, Math.max(0, level - average) * 5); // how far this moment stands out from the last seconds
+  beat = Math.max(hit, beat * 0.88);
+  swing += ((playing ? 2.5 + level * 3 + beat * 5 : calm.matches && !state?.paused ? 3 : 0) - swing) * 0.12;
+  cat.style.setProperty('--beat', beat.toFixed(3));
+  const w = cable.clientWidth, y = 38, from = 44, end = w - 11;
+  if (w < 60) return;
+  const seek = $('seek'), max = Number(seek.max) || 1;
+  const at = dragging ? Number(seek.value) : state?.current ? Math.min(sound.position(), max) : 0;
+  const x = seek.disabled ? end : from + (end - from) * (at / max);
+  let d = `M13 0V20Q13 ${y} 31 ${y}H${from}`;
+  for (let i = from + 3; i < x; i += 3) d += `L${i} ${(y + Math.sin(i / 8 - now / 160) * swing * Math.min(1, (i - from) / 40, (x - i) / 24)).toFixed(1)}`;
+  $('cable-played').setAttribute('d', `${d}L${x.toFixed(1)} ${y}`);
+  $('cable-rest').setAttribute('d', `M${x.toFixed(1)} ${y}H${w - 2}`);
+  $('star').style.transform = `translate(${x - 12}px, ${y - 12}px) rotate(${(x * 2).toFixed(1)}deg)`;
+}
+
+let told = -1e9; // when the clock was last written
+(function draw(now = 0) {
   requestAnimationFrame(draw);
-  if (tick++ % 12 || !state?.current) return;
+  if (state?.current) drawCat(now);
+  if (now - told < 200 || !state?.current) return;
+  told = now;
   const at = Math.min(sound.position(), state.current.duration ?? Infinity);
   if (!dragging) { $('now').textContent = fmt(at); $('seek').value = at; $('seek').setAttribute('aria-valuetext', `${fmt(at)} of ${fmt(state.current.duration)}`); fill($('seek')); }
   followLyrics(at);

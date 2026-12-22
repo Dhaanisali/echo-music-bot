@@ -83,9 +83,9 @@ export class Room extends DurableObject {
     try {
       const args = m.args && typeof m.args === 'object' ? m.args : {};
       // A player may only ask for songs. The text channel, for one, comes from Discord alone.
-      const { query, playlist, tracks } = args;
+      const { query, playlist, tracks, pick } = args;
       const songs = Array.isArray(tracks) ? tracks.slice(0, 100).map(cleanTrack).filter(Boolean) : null;
-      res = m.a === 'add' ? await this.add(who, songs ? { tracks: songs } : playlist ? { playlist: String(playlist) } : { query: String(query ?? '').slice(0, 400) }) : await this.act(who, String(m.a), args);
+      res = m.a === 'add' ? await this.add(who, songs ? { tracks: songs } : pick ? { pick: { id: String(pick.id), n: Number(pick.n) } } : playlist ? { playlist: String(playlist) } : { query: String(query ?? '').slice(0, 400) }) : await this.act(who, String(m.a), args);
     }
     catch (e) { console.error('action failed:', m.a, e.message); res = { error: 'That did not work. Please try again.' }; }
     this.#send(ws, { t: 'done', n: m.n, ...res });
@@ -495,6 +495,11 @@ export class Room extends DurableObject {
       }
       case 'liked': return { ok: '', liked: savable(s.current) && await this.#library(who).likes(s.current) };
       case 'search': try { return { ok: '', tracks: (await this.#search(String(args.query ?? ''))).slice(0, 10) }; } catch (e) { return no(`Could not search: ${e.message}`); }
+      case 'versions': { // other versions of a song that was just added; picking one replaces it
+        const w = this.recall(args.id);
+        if (!w?.k) return no('That list has expired. Add the song again.');
+        try { return { ok: '', ...await this.offer(w.query, w.k) }; } catch (e) { return no(`Could not search: ${e.message}`); }
+      }
       case 'lyrics': return this.lyrics(args.query);
       case 'playlists': return { ok: '', lists: await this.#library(who).list() };
       case 'save': {
@@ -530,15 +535,20 @@ export class Room extends DurableObject {
   async add(who, { query = null, tracks = null, pick = null, playlist = null, mode = 'end', channelId = null, replace = null } = {}) {
     const s = this.s;
     if (mode !== 'end') { const why = refusal('dj', { who, djRoleIds: this.settings.djRoleIds }); if (why) return { error: why }; }
-    let truncated = false;
-    if (pick) { const list = this.recall(pick.id); const t = list?.tracks?.[pick.n]; if (!t) return { error: 'That list has expired. Search again.' }; tracks = [t]; replace = list.replace ?? null; }
+    let truncated = false, swap = null;
+    if (pick) { const list = this.recall(pick.id); const t = list?.tracks?.[pick.n]; if (!t) return { error: 'That list has expired. Search again.' }; tracks = [t]; replace = list.replace ?? null; swap = list; }
     else if (playlist) { const p = await this.#library(who).byId(playlist); if (!p) return { error: 'You have no playlist with that name.' }; tracks = p.tracks; }
     else if (query != null) {
       try { ({ tracks, truncated } = await resolveInput(query, this.#ask)); } catch (e) { return { error: `Could not look that up: ${e.message}` }; }
     }
     if (!tracks?.length) return { error: 'No songs found.' };
     if (tracks.length > 100) { tracks = tracks.slice(0, 100); truncated = true; }
-    if (s.queue.length + tracks.length > QUEUE_MAX) return { error: `The queue is full. It holds ${QUEUE_MAX} songs.` };
+    const wrongOne = replace == null ? null : s.current?.k === replace ? s.current : s.queue.find((t) => t.k === replace) ?? null;
+    if (wrongOne) {
+      const why = refusal(wrongOne === s.current ? 'control' : 'queued', { who, djRoleIds: this.settings.djRoleIds, requesterId: s.current?.requesterId ?? null, listeners: this.#listeners().size, queuedBy: wrongOne.requesterId });
+      if (why) return { error: why };
+    }
+    if (s.queue.length + tracks.length - (wrongOne ? 1 : 0) > QUEUE_MAX) return { error: `The queue is full. It holds ${QUEUE_MAX} songs.` };
     if (channelId) s.channelId = channelId;
     const added = tracks.map((t) => ({ ...pack(t), k: uid(), requestedBy: who.name, requesterId: who.id }));
     s.queue = s.queue.filter((t) => !t.auto); // a real request replaces autoplay's suggestions
@@ -548,11 +558,12 @@ export class Room extends DurableObject {
     else if (mode === 'end' && !swapsCurrent) s.queue.push(...added);
     else s.queue.unshift(...added);
     const position = s.queue.indexOf(added[0]) + 1;
+    if (swap?.replace) this.sql.exec('UPDATE kept SET value = ? WHERE id = ?', JSON.stringify({ ...swap, replace: added[0].k }), pick.id); // another pick from this list replaces this one
     const first = pack(added[0]);
     const wrong = added.length === 1 && query != null && savable(first) ? this.keep({ k: added[0].k, query: [first.artist, first.title].filter(Boolean).join(' ') }) : null;
     if (!s.current || mode === 'now' || swapsCurrent) await this.#over('interrupted');
     else { if (channelId && !s.card) this.#newCard(); await this.#queueChanged(); }
-    return { ok: added.length === 1 ? 'Added to queue' : `${added.length} songs added`, detail: added.length === 1 ? first.title : null, icon: 'music', first, count: added.length, position, truncated, wrong };
+    return { ok: wrongOne ? 'Replaced with' : added.length === 1 ? 'Added to queue' : `${added.length} songs added`, detail: added.length === 1 ? first.title : null, icon: 'music', first, count: added.length, position, truncated, wrong };
   }
   // Reading links is heavy work, so commands leave it to the room, where Cloudflare allows more time.
   async resolve(query) { try { return await resolveInput(query, this.#ask); } catch (e) { return { error: e.message }; } }
