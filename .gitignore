@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+node_modules
+bin
+data
+# The owner's own notes
+NEW-PC.md
+CLAUDE.md

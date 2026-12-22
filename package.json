@@ -1,0 +1,18 @@
+{
+  "name": "discord-music-bot",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=24.2.0" },
+  "type": "module",
+  "description": "Self-hosted Discord music bot (YouTube via yt-dlp, Spotify/Apple/Deezer lookups)",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env index.js",
+    "update-ytdlp": "node -e \"const {spawnSync}=require('node:child_process'),p=require('node:path');process.exitCode=spawnSync(p.join('bin','yt-dlp'+(process.platform==='win32'?'.exe':'')),['-U'],{stdio:'inherit'}).status??1\""
+  },
+  "dependencies": {
+    "@discordjs/voice": "0.19.2",
+    "discord.js": "14.28.1",
+    "spotify-url-info": "3.3.3"
+  }
+}

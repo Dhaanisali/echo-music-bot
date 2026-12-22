@@ -1,0 +1,2 @@
+# Windows needs CRLF in .cmd files, also in the ZIP from GitHub
+*.cmd text eol=crlf
