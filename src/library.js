@@ -1,14 +1,20 @@
-// Lyrics, autoplay picks, and the shape of a saved song. No Discord imports, so it can be tested alone.
+// Lyrics, autoplay picks, and the shape of a saved song. Adapted from Echo (MIT).
 export const LIKED = 'Liked songs';
 
 // What is kept of a song in playlists and history. Uploaded files are not kept: their links expire.
-export const savable = (t) => Boolean(t) && !t.upload;
-export const pack = ({ title, artist = null, duration = null, target, page = null, artwork = null, videoId = null }) => ({ title, artist, duration, target, page, artwork, videoId });
-export const keyOf = (t) => t.videoId ?? t.page ?? t.target;
-// A Spotify, Apple or Deezer song learns its video id only once it plays, so any shared id counts.
-export const sameSong = (a, b) => ['videoId', 'page', 'target'].some((k) => a[k] != null && a[k] === b[k]);
+export const savable = (t) => Boolean(t) && t.src !== 'up';
+export const pack = ({ title, artist = null, duration = null, src, id, page = null, artwork = null, live = false }) => ({ title, artist, duration, src, id, page, artwork, ...(live && { live }) });
+// Pure: a song sent by a player, checked field by field. Null when it is not one.
+export function cleanTrack(t) {
+  const text = (v, n) => (typeof v === 'string' && v ? v.slice(0, n) : null);
+  const link = (v) => (typeof v === 'string' && /^https:\/\/[^\s<>"]{1,500}$/.test(v) ? v : null);
+  if (!t || !['yt', 'sc', 'bc', 'find'].includes(t.src) || !text(t.id, 500) || !text(t.title, 300) || (t.src === 'yt' && !/^[\w-]{11}$/.test(t.id))) return null;
+  return pack({ title: text(t.title, 300), artist: text(t.artist, 200), duration: Number.isFinite(t.duration) && t.duration > 0 ? t.duration : null, src: t.src, id: text(t.id, 500), page: link(t.page), artwork: link(t.artwork), live: t.live === true });
+}
+export const keyOf = (t) => (t.src === 'find' ? t.page ?? t.id : `${t.src}:${t.id}`);
+export const sameSong = (a, b) => keyOf(a) === keyOf(b) || (a.page != null && a.page === b.page);
 
-const norm = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export const norm = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // "Artist - Song (Official Video) ft. X" -> { artist, title }. Video titles carry far more than the song name.
 // A bare "ft. X" runs to the end of its half, so it is cut only after the split at the dash.
@@ -35,19 +41,19 @@ export function pickLyrics(results, { title, artist, duration }) {
 }
 
 async function lrclib(params) {
-  const res = await fetch(`https://lrclib.net/api/search?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(15_000), headers: { 'user-agent': 'discord-music-bot' } });
+  const res = await fetch(`https://lrclib.net/api/search?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(15_000), headers: { 'user-agent': 'echo-plus' } });
   if (!res.ok) throw new Error(`the lyrics service answered ${res.status}`);
   return res.json();
 }
-// song: a track, or { query } for typed text. Returns { title, artist, text } or null.
+// song: a track, or { query } for typed text. Returns { title, artist, text, synced } or null.
 export async function findLyrics(song) {
   if (song.query) {
     const r = (await lrclib({ q: song.query })).find((x) => x.plainLyrics);
-    return r ? { title: r.trackName, artist: r.artistName, text: r.plainLyrics } : null;
+    return r ? { title: r.trackName, artist: r.artistName, text: r.plainLyrics, synced: r.syncedLyrics || null } : null;
   }
   const s = songName(song);
   const r = pickLyrics(await lrclib({ track_name: s.title, ...(s.artist && { artist_name: s.artist }) }), { ...s, duration: song.duration });
-  return r ? { title: r.trackName, artist: r.artistName, text: r.plainLyrics || 'This song is instrumental.' } : null;
+  return r ? { title: r.trackName, artist: r.artistName, text: r.plainLyrics || 'This song is instrumental.', synced: r.syncedLyrics || null } : null;
 }
 
 // Pure: splits long text into pages at line ends.

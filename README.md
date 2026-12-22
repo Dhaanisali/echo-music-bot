@@ -1,71 +1,86 @@
-<p align="center"><img src="logo/discord-banner.png" alt="Echo: a sleepy black cat with headphones" width="720"></p>
+# Echo
 
-<h1 align="center">Echo</h1>
+![Echo: half asleep, never off beat](logo/discord-banner.png)
 
-<p align="center">
-  <b>A sleepy cat that plays music in your Discord server.</b><br>
-  You run it on your own PC, with your own bot. No dashboard, just slash commands and buttons.
-</p>
+A private music app for your Discord server. It runs entirely on a free Cloudflare Worker: no PC left on, no server, no FFmpeg, no yt-dlp.
 
-<p align="center"><img src="docs/player.png" alt="Echo's player card: song, artwork, what is up next, and buttons to pause, skip, stop, shuffle, loop, like and see lyrics" width="560"></p>
+It replaces the first Echo, which ran on your own PC, and keeps its commands, queue, votes, playlists and effects.
 
-## What it does
-- 🎵 **Plays almost anything:** a song name, your own audio file, or a link from YouTube, SoundCloud, Bandcamp, Spotify, Apple Music or Deezer
-- 🎛️ **Effects:** bass boost, nightcore, 8D, speed, pitch and more
-- 💜 **Your library:** playlists, liked songs, lyrics, history and top songs
-- 🌙 **Keeps going:** 24/7 mode, and autoplay with similar songs
-- 🗳️ **Fair for everyone:** vote to skip, and DJ roles
+## How it is different from the first Echo
 
-## Get started (Windows)
-**1. Install Node.js and ffmpeg.** Paste this into PowerShell:
-```powershell
-winget install --id OpenJS.NodeJS --exact
-winget install --id Gyan.FFmpeg --exact
-```
-**2. Download Echo.** Choose **Code > Download ZIP** on this page and unzip it.
+The first Echo sat in the voice channel and played into it. A Worker cannot do that: Cloudflare has no UDP, which Discord voice needs. So Echo is now a **Discord Activity**, a player that opens inside the voice channel.
 
-**3. Make your bot.** In the [Discord Developer Portal](https://discord.com/developers/applications), click **New Application**, then **Bot > Reset Token**, and copy the token. Keep it secret: whoever has it controls your bot.
+- Everyone who wants to listen opens the player. Type `/play`, or click **Open player** on the card.
+- All players stay in step, so you hear the same moment of the same song.
+- Everyone has their own volume, better sound than voice chat, and lyrics that follow the song.
+- People in the channel who do not open the player hear nothing.
 
-**4. Double-click `setup.cmd`.** Paste your token when it asks, then open the link it prints to add the bot to your server. If Windows warns you, choose **More info > Run anyway**.
+## Set it up (about 10 minutes, free)
 
-**5. Double-click `start.cmd`.** Join a voice channel and type `/play`. Echo plays as long as that window is open.
+You need [Node.js](https://nodejs.org) 22 or newer and a free [Cloudflare account](https://dash.cloudflare.com/sign-up). No card is needed.
 
-On Linux, or want it to start by itself? See the [guide](docs/GUIDE.md).
+**1. Make the Discord app.** Open the [Developer Portal](https://discord.com/developers/applications), press **New Application** and name it. Then:
+- **Bot** page: press **Reset Token** and copy the token.
+- **OAuth2** page: press **Reset Secret** and copy the client secret.
+- **Activities → Settings** page: switch on **Enable Activities**.
 
-## First things to try
-| Type this | To |
+**2. Get a YouTube search key.** Optional, but searching by name is much better with it. YouTube refuses searches from Cloudflare's addresses, and this is its official way in: 100 searches a day, free.
+- Open the [Google Cloud console](https://console.cloud.google.com/apis/library/youtube.googleapis.com), make a project and press **Enable**.
+- **Credentials → Create credentials → API key**. Limit the key to *YouTube Data API v3* and copy it.
+
+**3. Run setup.** Double-click `setup.cmd`, or run `npm install` and `npm run setup`. It asks for the token, the secret and the key, and sends them straight to Cloudflare. They are not saved on your PC. The first time, a browser opens to sign in to Cloudflare.
+
+**4. Two clicks in the portal.** Setup prints the exact links and values:
+- **Activities → URL Mappings**: prefix `/`, target `echo-plus.<you>.workers.dev`
+- **OAuth2 → Redirects**: `https://127.0.0.1`
+
+**5. Invite it** with the link setup prints. Join a voice channel and type `/play`.
+
+Only share the invite link with people you trust. To be sure nobody else can add the app, switch off **Public Bot** on the Bot page (set **Installation → Install Link** to None first).
+
+## What works
+
+| | |
 |---|---|
-| `/play` | play a song or a link |
-| `/search` | pick the exact version |
-| `/queue` | see what's next |
-| `/skip` | skip, if you're not feeling it |
-| `/nightcore` | make it faster and higher |
-| `/playlist save` | keep the queue for later |
-| `/help` | see everything else |
+| **Links** | YouTube songs, playlists, channels, mixes and live radio · SoundCloud · Spotify, Apple Music and Deezer (played from YouTube) |
+| **Search** | By name. With a key from YouTube, else from SoundCloud, which has more covers and remixes. Results are remembered for 30 days, so repeats do not count |
+| **When YouTube refuses** | YouTube sometimes asks Cloudflare to prove it is not a bot. Echo does not dodge that: it plays the same song from SoundCloud if it is there, else it skips it |
+| **Files** | Audio up to 50 MB with `/playfile` |
+| **Not working** | Bandcamp links. Bandcamp only answers real browsers |
 
-<table>
-  <tr>
-    <td valign="top" width="50%"><img src="docs/queue.png" alt="The queue card with the next five songs and the time left"></td>
-    <td valign="top" width="50%"><img src="docs/settings.png" alt="The settings card: 24/7, autoplay, voice status, default volume and DJ roles"></td>
-  </tr>
-  <tr>
-    <td align="center"><code>/queue</code></td>
-    <td align="center"><code>/config</code></td>
-  </tr>
-</table>
+Links, playlists, mixes and autoplay do not use the 100 searches. Every song from a Spotify, Apple Music or Deezer link uses one when it is about to play.
 
-<p align="center"><sub>Pictures are drawn from Echo's real cards, with made-up songs. Discord may look a little different.</sub></p>
+All commands: `/help`. The rules: the person who requested the song, DJs, or anyone when two or fewer people listen can control it. Others vote to skip. When everyone leaves, the song waits for 3 minutes, or as long as you like with `/247`.
 
-## Give it the Echo look
-In the Developer Portal, open **Bot** and upload `logo/discord-avatar.png` and `logo/discord-banner.png`. Changed the code? Then please use your own name and pictures: see [BRANDING.md](BRANDING.md).
+## Is it really free?
 
-## Something wrong?
-- **Songs stopped playing:** close Echo, run `npm.cmd run update-ytdlp` in its folder, and start it again. YouTube changes often.
-- **Echo can't join or talk:** type `/debug` to see which permission is missing.
-- **Something else:** open an issue. Echo is a hobby project, so answers and fixes are not promised.
+Yes, for a group of friends. The free plan gives 100,000 requests a day, and a song costs each listener about five. If you ever pass the limit, Cloudflare stops the app until the next day. It does not send a bill.
 
-## Please use it kindly
-Playing YouTube audio this way goes against YouTube's terms. Keep your bot private, play only music you have the right to play, and follow the rules of each service and the law where you live. Echo is not connected to Discord, YouTube, Spotify or any other service named here.
+## Good to know
 
-## Licence
-The code is [MIT](LICENSE). The Echo name, cat and pictures are [all rights reserved](BRANDING.md). Icons are [Dooicons](icons/LICENSE), MIT.
+- **Playing from YouTube this way is against YouTube's terms**, as it is for every music bot. Keep it private. YouTube can change something or start refusing Cloudflare at any time. When songs stop working, look at the top of `src/youtube.js` first.
+- **Voice channel status** needs the *Manage Channels* permission. Without it everything else works.
+- **Name and look**: changed the code? Then use your own name and pictures: set `APP_NAME` in `wrangler.jsonc`, replace the `echo-*.svg` files and `icon.svg` in `public/`, and run `npm run deploy`. See [BRANDING.md](BRANDING.md).
+- **Something broken?** `/debug` shows the last problem. `npx wrangler tail` shows what the Worker does.
+- **Remove it**: `npx wrangler delete`, then delete the app in the Developer Portal.
+
+## Working on it
+
+| Command | What it does |
+|---|---|
+| `npm run try` | The player at `http://localhost:8787/?perms=32`, without Discord |
+| `npm run deploy` | Puts your changes online |
+
+| File | What it does |
+|---|---|
+| `src/worker.js` | The front door |
+| `src/room.js` | One per server: queue, timing, votes, history |
+| `src/library-store.js` | One per person: playlists |
+| `src/commands.js`, `src/cards.js` | Commands, buttons and messages |
+| `src/youtube.js`, `src/sources.js`, `src/search.js` | Finding songs |
+| `src/stream.js` | Sends the audio to the players |
+| `client/` | The player |
+
+## Thanks
+
+The code is [MIT](LICENSE). The Echo name, cat and lettering are [all rights reserved](BRANDING.md). Icons by [Dooicons](icons/LICENSE) (MIT). Fonts: Gochi Hand and Nunito (OFL, licences in `public/fonts` after a build). Lyrics from [LRCLIB](https://lrclib.net).

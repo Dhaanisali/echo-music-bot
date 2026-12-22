@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "echo-plus",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "build": { "command": "node build.mjs", "watch_dir": ["client", "src"] },
+  "assets": { "directory": "public", "run_worker_first": ["/api/*", "/interactions"] },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOM", "class_name": "Room" },
+      { "name": "LIBRARY", "class_name": "Library" }
+    ]
+  },
+  // SQLite-backed objects are the kind included in the free plan.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room", "Library"] }],
+  "vars": { "APP_NAME": "Echo" }
+}

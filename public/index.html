@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en" data-theme="paper">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Echo</title>
+<link rel="icon" href="/icon.svg">
+<link rel="preload" href="/fonts/nunito-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
+<script type="module" src="/js/app.js"></script>
+</head>
+<body>
+<svg class="hide" aria-hidden="true" focusable="false">
+  <symbol id="i-play" viewBox="0 0 24 24"><path class="solid" d="M8 5v14l11-7z"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-remove" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/></symbol>
+</svg>
+
+<div id="app" class="empty-room paused">
+  <header>
+    <p class="brand"><img class="mascot" src="/echo-cat-small.svg" alt=""><img class="word" src="/echo-wordmark.svg" alt="Echo"></p>
+    <ul id="people" aria-label="Listening now"></ul>
+    <button type="button" class="icon" id="open-settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.600"/><circle cx="8" cy="17" r="2.600"/></svg></button>
+  </header>
+
+  <main>
+    <section class="stage" aria-label="Now playing">
+      <div class="art"><img id="art" alt="" hidden><img id="no-art" src="/echo-cat.svg" alt=""></div>
+      <div class="about">
+        <div>
+          <h1 id="title">Nothing playing</h1>
+          <p id="artist">Add a song to start listening together.</p>
+        </div>
+        <button type="button" class="icon" data-do="like" id="like" aria-label="Like" title="Like" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 20C5 15.500 3 12 3 8.800A4.600 4.600 0 0 1 12 7a4.600 4.600 0 0 1 9 1.800C21 12 19 15.500 12 20z"/></svg></button>
+      </div>
+      <div class="time">
+        <input type="range" id="seek" min="0" max="100" step="1" value="0" aria-label="Position in the song" disabled>
+        <span id="now">0:00</span><span id="length">0:00</span>
+      </div>
+      <div class="transport">
+        <button type="button" class="icon" data-do="shuffle" aria-label="Shuffle the queue" title="Shuffle"><svg viewBox="0 0 24 24"><path d="M3 7h3.500c5 0 6 10 11 10H21M3 17h3.500c1.800 0 3-1.300 4-3M13.500 10c1-1.700 2.200-3 4-3H21M18 4l3 3-3 3M18 14l3 3-3 3"/></svg></button>
+        <button type="button" class="icon" data-do="previous" aria-label="Previous song" title="Previous"><svg viewBox="0 0 24 24"><path class="solid" d="M19 5v14L8 12zM5 5h2v14H5z"/></svg></button>
+        <button type="button" class="icon main" data-do="toggle" id="toggle" aria-label="Pause"><svg viewBox="0 0 24 24"><path class="solid if-playing" d="M7 5h4v14H7zM13 5h4v14h-4z"/><path class="solid if-paused" d="M8 4.500v15l12-7.500z"/></svg></button>
+        <button type="button" class="icon" data-do="skip" id="skip" aria-label="Skip" title="Skip"><svg viewBox="0 0 24 24"><path class="solid" d="M5 5v14l11-7zM17 5h2v14h-2z"/></svg></button>
+        <button type="button" class="icon" data-do="loop" id="loop" aria-label="Loop: off" title="Loop"><svg viewBox="0 0 24 24"><path d="M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3"/></svg><b id="loop-one" hidden>1</b></button>
+      </div>
+      <div class="extras">
+        <label class="mine" title="Your volume. Only changes it for you"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18V6L7.500 9.500zM15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg><span class="hide">Your volume</span><input type="range" id="mine" min="0" max="100" value="80"></label>
+        <button type="button" class="icon" data-do="replay" aria-label="Start this song again" title="Replay"><svg viewBox="0 0 24 24"><path d="M4.500 12a7.500 7.500 0 1 0 2.300-5.400L4.500 9M4.500 4v5h5"/></svg></button>
+        <button type="button" class="icon" id="open-sound" aria-label="Sound and effects" title="Sound and effects"><svg viewBox="0 0 24 24"><path d="M5 4v7M5 16v4M12 4v3M12 12v8M19 4v9M19 18v2M2.500 13.500h5M9.500 9.500h5M16.500 15.500h5"/></svg></button>
+        <button type="button" class="icon" data-do="stop" aria-label="Stop and clear the queue" title="Stop"><svg viewBox="0 0 24 24"><rect class="solid" x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+      </div>
+      <p id="extra"></p>
+    </section>
+
+    <section class="side" aria-label="Queue and more">
+      <form id="add" autocomplete="off">
+        <label class="hide" for="query">Song name or link</label>
+        <input id="query" type="search" maxlength="400" placeholder="Song name or link" enterkeyhint="go">
+        <button type="submit">Add</button>
+      </form>
+      <nav aria-label="Lists">
+        <button type="button" data-view="queue" aria-pressed="true">Queue<span id="count"></span></button>
+        <button type="button" data-view="lyrics" aria-pressed="false">Lyrics</button>
+        <button type="button" data-view="lists" aria-pressed="false">Playlists</button>
+      </nav>
+      <div class="pane" data-pane="search" hidden><div class="pane-head"><h2>Pick a version</h2><button type="button" class="quiet" id="close-search">Back to queue</button></div><ol id="results"></ol></div>
+      <div class="pane" data-pane="queue"><ol id="queue"></ol><p class="empty" id="queue-empty">The queue is empty.<br>Type a song name or paste a link above.</p></div>
+      <div class="pane" data-pane="lyrics" hidden><div id="lyrics" tabindex="0" aria-label="Lyrics"></div></div>
+      <div class="pane" data-pane="lists" hidden><ul id="lists"></ul><p class="empty" id="lists-empty">No playlists yet.<br>Press Like on a song, or save this queue.</p><form id="save"><label class="hide" for="save-name">Playlist name</label><input id="save-name" maxlength="60" placeholder="Name for this queue"><button type="submit">Save queue</button></form></div>
+    </section>
+  </main>
+</div>
+
+<div id="gate"><img class="mascot" src="/echo-cat.svg" alt=""><img class="wordmark" src="/echo-wordmark.svg" alt="Echo"><p class="tagline">half asleep. never off beat.</p><p id="gate-text" role="status">Connecting…</p><button type="button" id="gate-go" hidden>Start listening</button></div>
+
+<dialog id="sound" aria-labelledby="sound-title" closedby="any">
+  <h2 id="sound-title">Sound</h2>
+  <p class="hint">Changes the music for everyone.</p>
+  <div class="sliders" id="sliders"></div>
+  <label class="line"><span>Style</span><select id="style"><option value="">Normal</option><option value="nightcore">Nightcore</option><option value="demon">Demon</option></select></label>
+  <label class="line"><span>8D</span><input type="checkbox" class="switch" data-fx="eightD"></label>
+  <label class="line"><span>Tremolo</span><input type="checkbox" class="switch" data-fx="tremolo"></label>
+  <label class="line"><span>Vibrato</span><input type="checkbox" class="switch" data-fx="vibrato"></label>
+  <p class="status" id="sound-status" role="status"></p>
+  <form method="dialog"><button type="button" class="quiet" id="sound-reset">Reset all</button><button autofocus>Done</button></form>
+</dialog>
+<dialog id="settings" aria-labelledby="settings-title" closedby="any">
+  <h2 id="settings-title">Settings</h2>
+  <label class="line"><span>Theme<small>Only for you</small></span><select id="theme"><option value="paper">Paper</option><option value="matcha">Matcha</option><option value="midnight">Midnight</option></select></label>
+  <div id="manage" hidden>
+    <label class="line"><span>Autoplay<small>Keep playing similar songs when the queue ends</small></span><input type="checkbox" class="switch" data-set="autoplay"></label>
+    <label class="line"><span>24/7<small>Keep the queue and your place in it when everyone leaves</small></span><input type="checkbox" class="switch" data-set="alwaysOn"></label>
+    <label class="line"><span>Voice channel status<small>Show the song under the channel’s name</small></span><input type="checkbox" class="switch" data-set="voiceStatus"></label>
+    <p class="hint">Set DJ roles and the default volume with /config.</p>
+  </div>
+  <p class="status" id="settings-status" role="status"></p>
+  <form method="dialog"><button autofocus>Done</button></form>
+</dialog>
+<div id="toasts" popover="manual" role="region" aria-label="Notifications"></div>
+<p id="live" class="hide" role="status"></p>
+</body>
+</html>

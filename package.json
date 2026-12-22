@@ -1,18 +1,28 @@
 {
-  "name": "discord-music-bot",
+  "name": "echo-plus",
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
-  "engines": { "node": ">=24.2.0" },
   "type": "module",
-  "description": "Self-hosted Discord music bot (YouTube via yt-dlp, Spotify/Apple/Deezer lookups)",
+  "description": "A Discord music app that runs entirely on a free Cloudflare Worker",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "start": "node --env-file-if-exists=.env index.js",
-    "update-ytdlp": "node -e \"const {spawnSync}=require('node:child_process'),p=require('node:path');process.exitCode=spawnSync(p.join('bin','yt-dlp'+(process.platform==='win32'?'.exe':'')),['-U'],{stdio:'inherit'}).status??1\""
+    "setup": "node setup.mjs",
+    "build": "node build.mjs",
+    "dev": "wrangler dev",
+    "try": "wrangler dev --var DEV_LOGIN:1 --var DISCORD_CLIENT_SECRET:local-only",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/gochi-hand": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "wrangler": "^4.177.0"
   },
   "dependencies": {
-    "@discordjs/voice": "0.19.2",
-    "discord.js": "14.28.1",
-    "spotify-url-info": "3.3.3"
+    "@discord/embedded-app-sdk": "^2.5.0",
+    "hls.js": "^1.7.5"
   }
 }

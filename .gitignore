@@ -1,9 +1,10 @@
-.env
-.env.*
-!.env.example
 node_modules
-bin
+public/js
+.wrangler
+.dev.vars*
+.env*
+public/fonts
 data
-# The owner's own notes
+bin
 NEW-PC.md
 CLAUDE.md
