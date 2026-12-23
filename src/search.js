@@ -75,7 +75,13 @@ export async function searchSongs(query, { key = null, memory }) {
   return soundcloudSearch(q); // not remembered: YouTube may answer next time
 }
 // Pure: the same song among SoundCloud results: its name must be in the title, and the length must fit when it is known.
-export function sameElsewhere(results, { title, duration }) {
+// more: the film and singers from the video's title. One of them must be there too, since many songs share a short name.
+const OTHER = /\b(remix|flip|slowed|reverb|sped|nightcore|cover|karaoke|instrumental|unplugged|mashup|bootleg|8d|lofi)/g;
+const COMMON = new Set(['video', 'audio', 'song', 'songs', 'music', 'official', 'lyric', 'lyrics', 'lyrical', 'full', 'movie', 'film', 'tamil', 'telugu', 'hindi', 'malayalam', 'kannada', 'india', 'records']);
+export function sameElsewhere(all, { title, duration, more = [] }) {
+  const kinds = (s) => norm(s).match(OTHER) ?? [], mine = kinds([title, ...more].join(' '));
+  const hints = norm(more.join(' ')).split(' ').filter((w) => w.length > 3 && !COMMON.has(w));
+  const results = all.filter((t) => kinds(t.title).every((k) => mine.includes(k)) && (!hints.length || hints.some((h) => norm(`${t.title} ${t.artist}`).split(' ').includes(h))));
   const words = norm(title).split(' ').filter(Boolean);
   const named = words.length ? results.filter((t) => { const has = new Set(norm(t.title).split(' ')); return words.every((w) => has.has(w)); }) : [];
   return (duration ? named.find((t) => t.duration && Math.abs(t.duration - duration) <= 12) : named[0]) ?? null;

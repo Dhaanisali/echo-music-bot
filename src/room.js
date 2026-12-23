@@ -269,6 +269,8 @@ export class Room extends DurableObject {
     })();
     return fill.done;
   }
+  // YouTube often gives out a song it refused a few minutes before, so it gets one more turn after the next song.
+  #later(refused) { return refused && !this.s.current.again && this.s.queue.length > 0; }
   #played() { return this.s.heard === this.s.current?.k && positionAt(this.s, Date.now()) > 5; }
   // The current song is over, for whatever reason.
   async #over(reason, refused = false) {
@@ -281,6 +283,7 @@ export class Room extends DurableObject {
     if (then.history) { s.history.push(kept); if (s.history.length > HISTORY_MAX) s.history.shift(); }
     if (then.front) s.queue.unshift(track);
     if (then.tail) s.queue.push(kept);
+    if (this.#later(refused)) s.queue.splice(1, 0, { ...track, k: uid(), again: true });
     return this.#next();
   }
   async #failed(why, refused = false) {
@@ -288,7 +291,7 @@ export class Room extends DurableObject {
     const title = s.current?.title ?? 'that song';
     s.lastFault = `${title}: ${why}`;
     const { hold } = afterTrack(s, 'failed', { played: this.#played(), refused });
-    const text = !hold ? `Could not play ${title}: ${why.replace(/\.$/, '')}. Moving on.`
+    const text = !hold ? `Could not play ${title}: ${why.replace(/\.$/, '')}. ${this.#later(refused) ? 'It gets one more try after the next song.' : 'Moving on.'}`
       : refused ? 'YouTube is refusing songs right now, so the music is on hold. The queue is kept. Press play in a few minutes to try again.'
         : `${MAX_FAILS} songs in a row could not be played, so the music is on hold. The queue is kept. Press play to try again, or skip.`;
     this.#say(cards.error(text, this.discord.icons));
@@ -313,8 +316,8 @@ export class Room extends DurableObject {
   // The same song on SoundCloud, or null. Looked up once per song.
   #twin(t) {
     if (this.twin?.k !== t.k) {
-      const { title, artist } = songName(t);
-      this.twin = { k: t.k, hit: soundcloudSearch([artist, title].filter(Boolean).join(' ')).then((r) => sameElsewhere(r, { title, duration: t.duration })).catch((e) => { console.warn(e.message); return null; }) };
+      const { title, artist, more } = songName(t); // with credits in the title, the channel is a label, not the artist
+      this.twin = { k: t.k, hit: soundcloudSearch((more.length ? [title, more[0]] : [artist, title]).filter(Boolean).join(' ')).then((r) => sameElsewhere(r, { title, duration: t.duration, more })).catch((e) => { console.warn(e.message); return null; }) };
     }
     return this.twin.hit;
   }

@@ -17,17 +17,22 @@ export const sameSong = (a, b) => keyOf(a) === keyOf(b) || (a.page != null && a.
 export const norm = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // "Artist - Song (Official Video) ft. X" -> { artist, title }. Video titles carry far more than the song name.
+// Film songs are named 'Song | Film | Singer | Singer' or 'Song (From "Film")': more is what follows the song, in its parts.
 // A bare "ft. X" runs to the end of its half, so it is cut only after the split at the dash.
 const noFeat = (s) => s.replace(/\b(feat|ft)\b\.?.*$/i, '').trim();
 export function songName({ title, artist }) {
+  const film = [];
   let t = String(title ?? '')
+    .replace(/[([]\s*from\s+["“']([^"”)\]]+)["”']\s*[)\]]/gi, (_all, name) => { film.push(name.trim()); return ' '; })
     .replace(/[([][^)\]]*(official|video|audio|lyric|visuali[sz]er|remaster|hd|4k|mv)[^)\]]*[)\]]/gi, ' ')
     .replace(/[([]\s*(feat|ft)\b[^)\]]*[)\]]/gi, ' ')
     .replace(/\s+/g, ' ').trim();
+  const [first, ...more] = t.split('|').map((p) => p.trim()).filter(Boolean);
+  if (more.length) t = first.replace(/(\s+(official|full|lyric|lyrical|music))*\s+(video|audio|lyric)(\s+song)?$/i, '');
   let a = String(artist ?? '').replace(/\s*-\s*topic$/i, '').replace(/vevo$/i, '').split(/,|&| x /i)[0].trim();
   const m = t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
   if (m) { a = m[1].split(/,|&| x /i)[0].trim(); t = m[2]; }
-  return { title: noFeat(t) || String(title ?? ''), artist: noFeat(a) };
+  return { title: noFeat(t) || String(title ?? ''), artist: noFeat(a), more: [...film, ...more] };
 }
 
 // Pure: the best LRCLIB result, or null. The title must match; a wrong artist or length is refused rather than guessed.
