@@ -209,7 +209,7 @@ export class Room extends DurableObject {
     const last = s.current;
     const track = s.queue.shift();
     if (!track) {
-      s.current = null; s.paused = false; s.pausedBy = null;
+      s.current = null; s.paused = false; s.pausedBy = null; s.fails = 0; // the next songs are a new start
       this.#finishCard(last, false);
       await this.#changed();
       if (last && this.settings.autoplay && s.loop === 'off') { await this.#autoplay(last); if (turn === this.turn && s.queue.length) return this.#next(); }

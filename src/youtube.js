@@ -30,6 +30,9 @@ async function visitorId(fresh = false) {
   return id;
 }
 
+// Some visitor ids get addresses that never work, for any song. Such an id is not used again.
+export const dropVisitor = (id) => { if (visitor?.id === id) visitor = null; };
+
 const notViews = (s) => (s && !/\b(views?|watching)\b|\bago$/i.test(s) ? s : null); // a channel page shows views where others show the channel
 const text = (o) => (typeof o === 'string' ? o : o?.simpleText ?? o?.content ?? o?.runs?.map((r) => r.text).join('') ?? '');
 export const clock = (s) => {
@@ -108,7 +111,7 @@ async function player(id) {
     const v = await visitorId(fresh);
     const j = await call('player', { ...PLAYER, visitorData: v }, { videoId: id, contentCheckOk: true, racyCheckOk: true },
       { timeout: 8_000, headers: { 'x-youtube-client-name': '101', 'x-youtube-client-version': PLAYER.clientVersion, 'x-goog-visitor-id': v } });
-    if (j.playabilityStatus?.status === 'OK') return j;
+    if (j.playabilityStatus?.status === 'OK') return { ...j, visitor: v };
     last = j.playabilityStatus?.reason || j.playabilityStatus?.status || 'not available';
     if (isRefusal(last)) break;
   }
@@ -128,7 +131,7 @@ export async function audio(id, { opus = true } = {}) {
     return same.find((f) => f.audioTrack?.audioIsDefault) ?? same.find((f) => !f.audioTrack) ?? same[0];
   };
   const f = (opus ? [251, 250, 140, 139] : [140, 139]).map(pick).find(Boolean);
-  if (f) return { url: f.url, type: f.mimeType.split(';')[0], size: Number(f.contentLength) || null };
+  if (f) return { url: f.url, type: f.mimeType.split(';')[0], size: Number(f.contentLength) || null, visitor: j.visitor };
   if (j.streamingData?.hlsManifestUrl) return { hls: j.streamingData.hlsManifestUrl };
   throw new Error('YouTube offers no audio for this video');
 }

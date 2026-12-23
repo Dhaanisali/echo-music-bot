@@ -1,6 +1,6 @@
 // Sends audio and artwork to the players. Discord lets an Activity load media only from its own address, so it passes through here.
 import { audioOf, hostIn } from './sources.js';
-import { UPSTREAM_HEADERS, isRefusal } from './youtube.js';
+import { UPSTREAM_HEADERS, isRefusal, dropVisitor } from './youtube.js';
 import { seal, open } from './sign.js';
 
 const CHUNK = 2 * 1024 * 1024; // one request sends at most this much; the player asks for the next part itself
@@ -18,7 +18,7 @@ const fail = (status, message) => Response.json({ error: message }, { status, he
 async function locate(track, opus, fresh = false) {
   const key = `${track.src}:${track.id}:${opus}`;
   const hit = found.get(key);
-  if (hit && !fresh && Date.now() - hit.at < KEEP_MS) return hit.audio;
+  if (hit && !fresh && Date.now() - hit.at < KEEP_MS) { const audio = await hit.audio; if (!audio.dead) return audio; }
   if (track.src === 'yt' && isRefused(track.id)) throw new Error('YouTube answered 403');
   const audio = audioOf(track, { opus }); // kept before it is done, so people who ask at the same moment share one lookup
   if (found.size > 200) found.delete(found.keys().next().value);
@@ -53,9 +53,9 @@ export async function audio(req, env, token, url) {
   const opus = url.searchParams.get('f') !== 'aac';
   const range = rangeOf(req.headers.get('range')) ?? { from: 0, to: null };
   let res, a;
-  // YouTube ties an address to whoever asked for it. If another Cloudflare machine asked, ask again from this one.
+  // YouTube ties an address to the machine and the visitor id that asked for it. When it does not work, ask once more with a new id.
   for (const fresh of [false, true]) {
-    try { a = await locate(t, opus, fresh); } catch (e) { return fail(502, e.message); }
+    try { a = await locate(t, opus); } catch (e) { return fail(502, e.message); }
     if (!a.url) return fail(409, 'This song is a stream');
     if (a.size && range.from >= a.size) return new Response(null, { status: 416, headers: { 'content-range': `bytes */${a.size}` } });
     const to = Math.min(range.to ?? Infinity, range.from + CHUNK - 1, a.size ? a.size - 1 : Infinity);
@@ -63,7 +63,8 @@ export async function audio(req, env, token, url) {
     if (res.ok) break;
     await res.body?.cancel();
     if (res.status === 416) break;
-    found.delete(`${t.src}:${t.id}:${opus}`); // a refused address is not used again
+    a.dead = true; // a refused address is not used again, and people who were refused together share the next one
+    if (a.visitor) dropVisitor(a.visitor);
     console.warn(`audio: ${new URL(a.url).hostname} answered ${res.status} for ${t.src}:${t.id} from byte ${range.from}, ${fresh ? 'new' : 'first'} address`);
   }
   if (res.status === 416) return new Response(null, { status: 416 });
