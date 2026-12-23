@@ -515,7 +515,7 @@ export class Room extends DurableObject {
         return { icon: 'heart', ...await this.#library(who).like(pack(s.current)) };
       }
       case 'liked': return { ok: '', liked: savable(s.current) && await this.#library(who).likes(s.current) };
-      case 'search': try { return { ok: '', tracks: (await this.#search(String(args.query ?? ''))).slice(0, 10) }; } catch (e) { return no(`Could not search: ${e.message}`); }
+      case 'search': try { return { ok: '', ...await this.offer(String(args.query ?? '')) }; } catch (e) { return no(`Could not search: ${e.message}`); }
       case 'versions': { // other versions of a song that was just added; picking one replaces it
         const w = this.recall(args.id);
         if (!w?.k) return no('That list has expired. Add the song again.');

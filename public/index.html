@@ -77,14 +77,14 @@
       <form id="add" autocomplete="off">
         <label class="hide" for="query">Song name or link</label>
         <input id="query" type="search" maxlength="400" placeholder="Song name or link" enterkeyhint="go">
-        <button type="submit">Add</button>
+        <button type="submit" id="go">Search</button>
       </form>
       <nav aria-label="Lists">
         <button type="button" data-view="queue" aria-pressed="true">Queue<span id="count"></span></button>
         <button type="button" data-view="lyrics" aria-pressed="false">Lyrics</button>
         <button type="button" data-view="lists" aria-pressed="false">Playlists</button>
       </nav>
-      <div class="pane" data-pane="search" hidden><div class="pane-head"><h2>Pick the right version</h2><button type="button" class="quiet" id="close-search">Back to queue</button></div><ol id="results"></ol></div>
+      <div class="pane" data-pane="search" hidden><div class="pane-head"><h2 id="results-title">Pick a song</h2><button type="button" class="quiet" id="close-search">Back to queue</button></div><ol id="results"></ol></div>
       <div class="pane" data-pane="queue"><ol id="queue"></ol><p class="empty" id="queue-empty">The queue is empty.<br>Type a song name or paste a link above.</p></div>
       <div class="pane" data-pane="lyrics" hidden><div id="lyrics" tabindex="0" aria-label="Lyrics"></div></div>
       <div class="pane" data-pane="lists" hidden><ul id="lists"></ul><p class="empty" id="lists-empty">No playlists yet.<br>Press Like on a song, or save this queue.</p><form id="save"><label class="hide" for="save-name">Playlist name</label><input id="save-name" maxlength="60" placeholder="Name for this queue"><button type="submit">Save queue</button></form></div>

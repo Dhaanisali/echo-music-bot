@@ -165,6 +165,9 @@ nav button[aria-pressed=true] { color: var(--ink); box-shadow: 0 2px 0 -.5px var
 #count:empty { display: none; }
 #count { min-inline-size: 1.25rem; padding: .15rem .4rem; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: .75rem; font-weight: 800; line-height: 1.2; }
 .pane { flex: 1; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; margin-inline: -.75rem; padding: .5rem 0 1.5rem; }
+#go { min-inline-size: 6.25rem; }
+#results .row { cursor: pointer; }
+#results .row p:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; } /* the end of a title tells versions apart */
 .pane[data-pane=search] .acts { opacity: 1; pointer-events: auto; position: static; padding: 0; background: none; }
 .pane-head { display: flex; justify-content: space-between; align-items: center; padding-inline-start: .75rem; }
 .empty { padding: 2.5rem 1rem; text-align: center; color: var(--soft); text-wrap: balance; }

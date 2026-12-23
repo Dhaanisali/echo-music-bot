@@ -164,7 +164,7 @@ async function liked() {
 }
 const thumb = (t) => (t.artwork ? el('img', { src: picture(t.artwork), alt: '', loading: 'lazy', className: barred(t.artwork) }) : el('span', { className: 'blank' }, icon('note')));
 const icon = (name) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS(s.namespaceURI, 'use'); u.setAttribute('href', `#i-${name}`); s.append(u); return s; };
-const small = (label, name, onclick) => el('button', { type: 'button', className: 'icon', ariaLabel: label, title: { play: 'Play', up: 'Move to the top', remove: label === 'Close' ? 'Close' : 'Remove', use: 'Use this one' }[name], onclick }, icon(name));
+const small = (label, name, onclick) => el('button', { type: 'button', className: 'icon', ariaLabel: label, title: { play: 'Play', up: 'Move to the top', remove: label === 'Close' ? 'Close' : 'Remove', use: 'Use this one', add: 'Add this one' }[name], onclick }, icon(name));
 let drawn = null;
 function drawQueue() {
   $('count').textContent = state.total || '';
@@ -225,15 +225,26 @@ async function add(args) {
   return res;
 }
 let looking = null;
-async function versions(id) {
-  looking = id;
+const versions = (id) => choose('Pick the right version', 'use', () => ask('versions', { id }));
+// A list of songs to pick one from. find: asks the room for it. picked: runs after a song is added.
+async function choose(title, sign, find, picked = null) {
+  const id = looking = {};
+  $('results-title').textContent = title;
   const note = (textContent) => $('results').replaceChildren(el('li', { className: 'empty', textContent }));
   open('search'); note('Searching…');
-  const res = await ask('versions', { id });
+  const res = await find();
   if (looking !== id) return;
   if (res.error || !res.tracks?.length) return note(res.error ?? 'No results found.');
-  const use = async (n) => { const done = await act('add', { pick: { id: res.id, n } }); if (!done.error && looking === id) open('queue'); };
-  $('results').replaceChildren(...res.tracks.map((t, n) => el('li', { className: 'row' }, thumb(t), el('div', {}, el('p', { textContent: t.title, title: t.title }), el('p', { textContent: [t.artist, long(t)].filter(Boolean).join(' · ') })), el('div', { className: 'acts' }, small(`Use ${t.title}`, 'use', () => use(n))))));
+  let busy = false;
+  const use = async (n) => {
+    if (busy) return; // a double click adds the song once
+    busy = true;
+    const done = await act('add', { pick: { id: res.id, n } });
+    busy = false;
+    if (done.error || looking !== id) return;
+    picked?.(); open('queue');
+  };
+  $('results').replaceChildren(...res.tracks.map((t, n) => el('li', { className: 'row', onclick: () => use(n) }, thumb(t), el('div', {}, el('p', { textContent: t.title, title: t.title }), el('p', { textContent: [t.artist, long(t)].filter(Boolean).join(' · ') })), el('div', { className: 'acts' }, small(`${sign === 'add' ? 'Add' : 'Use'} ${t.title}`, sign)))));
 }
 
 // ---- sound settings
@@ -270,15 +281,23 @@ $('open-settings').onclick = () => { $('settings-status').textContent = ''; $('s
 $('sound-reset').onclick = () => act('effects', { reset: true });
 $('close-search').onclick = () => open('queue');
 for (const b of document.querySelectorAll('[data-set]')) b.onchange = () => act('settings', { [b.dataset.set]: b.checked }).then((r) => { if (r.error) b.checked = !b.checked; });
+const isLink = (text) => /^https?:\/\//i.test(text.trim());
+const label = () => { $('go').textContent = isLink($('query').value) ? 'Add' : 'Search'; };
+$('query').oninput = label;
 $('add').onsubmit = async (ev) => {
   ev.preventDefault();
   const query = $('query').value.trim();
   if (!query) return $('query').focus();
-  const go = ev.submitter ?? $('add').querySelector('button');
-  go.disabled = true; go.textContent = 'Adding…';
-  const res = await add({ query });
-  go.disabled = false; go.textContent = 'Add';
-  if (!res.error) { $('query').value = ''; if (view !== 'queue') open('queue'); }
+  const go = $('go'), clear = () => { if ($('query').value.trim() === query) $('query').value = ''; label(); };
+  go.disabled = true;
+  // Many songs share a name, so a typed name shows what was found. A link is already one exact song.
+  if (!isLink(query)) await choose('Pick a song', 'add', () => ask('search', { query }), clear);
+  else {
+    go.textContent = 'Adding…';
+    const res = await add({ query });
+    if (!res.error) { clear(); if (view !== 'queue') open('queue'); }
+  }
+  go.disabled = false; label();
 };
 $('save').onsubmit = async (ev) => { ev.preventDefault(); const res = await act('save', { name: $('save-name').value }); if (!res.error) { $('save-name').value = ''; loadLists(); } };
 $('seek').oninput = () => { dragging = true; $('now').textContent = fmt(Number($('seek').value)); fill($('seek')); };
